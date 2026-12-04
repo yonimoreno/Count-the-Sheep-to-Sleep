@@ -712,9 +712,16 @@
         .about{max-width:62ch;font-size:16px;line-height:1.75}
         .about h2{font-weight:400;font-size:clamp(24px,3.4vw,32px);line-height:1.2}
         .about h3{font-weight:500;font-size:18px;color:var(--accent)}
+        #vid{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;opacity:0;pointer-events:none;transition:opacity 1.5s;filter:brightness(.72) saturate(.9)}
+        .vshade{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.5s;background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.6))}
+        #vid.on,.vshade.on{opacity:1}
+        .more{position:relative;z-index:10;max-width:62ch;margin:0 auto;padding:0 24px 28px;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:15px}
+        .more a{color:var(--accent);text-underline-offset:3px}
     </style>
 </head>
 <body>
+    <video id="vid" muted loop playsinline preload="none" aria-hidden="true"></video>
+    <div class="vshade" id="vshade"></div>
     <canvas id="fx" aria-hidden="true"></canvas>
     <div class="stars-container" id="starsContainer"></div>
     <div class="moon"></div>
@@ -779,6 +786,8 @@
         <p>Es una tarea simple y monótona que da a una mente inquieta algo suave en lo que centrarse en lugar de las preocupaciones. Algunos estudios sugieren que imaginar una escena tranquila ayuda a ciertas personas a dormirse antes que solo contar, así que imagina también el prado. No es un tratamiento médico: si el insomnio dura semanas, consulta a un médico.</p>
         <h3>Cómo usarlo</h3>
         <p>Túmbate, baja el brillo, activa el ruido suave si quieres y elige un temporizador: la pantalla se irá oscureciendo y las ovejas pararán solas.</p></section>
+
+    <nav class="more" aria-label="More scenes"><a href="/">Counting sheep</a><a href="/campfire-sounds/">Campfire</a><a href="/thunderstorm-sounds/">Thunderstorm</a><a href="/fountain-sounds/">Garden fountain</a><a href="/forest-sounds/">Forest at night</a><a href="/ocean-sounds/">Ocean</a><a href="/space-ambience/">Deep space</a></nav>
 
     <!-- Language Selector -->
     <div class="language-selector">
@@ -1007,8 +1016,10 @@
             if (!document.documentElement.dataset.pagelang) document.title = t.title + ' - Free Sleep Aid Tool';
             
             // Update visible text
-            document.querySelector('.title').textContent = t.title;
-            document.querySelector('.subtitle').textContent = t.subtitle;
+            if (!document.documentElement.dataset.keeph1) {
+                document.querySelector('.title').textContent = t.title;
+                document.querySelector('.subtitle').textContent = t.subtitle;
+            }
             document.querySelector('.counter-label').textContent = t.counterLabel;
             document.querySelector('.support-title').textContent = t.supportTitle;
             document.querySelector('.support-text').textContent = t.supportText;
@@ -1203,14 +1214,14 @@
 
         function setTimer(min) {
             clearTimeout(timerId);
-            timerMin = min; paused = false;
+            timerMin = min; paused = false; if (vidOk) vid.play().catch(() => {});
             night.className = 'night'; night.style.transitionDuration = '1s';
             void night.offsetWidth;
             if (min) {
                 night.style.transitionDuration = (min * 60) + 's';
                 requestAnimationFrame(() => night.classList.add('on'));
                 if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
-                timerId = setTimeout(() => { paused = true; stopNoise(20); night.classList.add('done'); syncTools(); }, min * 60000);
+                timerId = setTimeout(() => { paused = true; vid.pause(); stopNoise(20); night.classList.add('done'); syncTools(); }, min * 60000);
             }
             syncTools();
         }
@@ -1318,9 +1329,9 @@
             if (paused || document.hidden) return;
             R = sc.getBoundingClientRect(); u = Math.max(0.6, Math.min(R.width / 460, R.height / 300)); bx = R.left + R.width / 2; by = R.top + R.height * 0.8;
             const t = ts / 1000, g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, BG[theme][0]); g.addColorStop(1, BG[theme][1]);
-            cx.fillStyle = g; cx.fillRect(0, 0, W, H);
-            D[theme](t);
+            if (vidOk) { cx.clearRect(0, 0, W, H); if (flash > 0.02) { cx.fillStyle = `rgba(180,200,255,${flash * 0.22})`; cx.fillRect(0, 0, W, H); } flash *= 0.9; } else { cx.fillStyle = g; cx.fillRect(0, 0, W, H); D[theme](t); }
             objs = objs.filter(o => {
+                if (vidOk && !o.k) return true;
                 if (o.k === 'd') { const v = 6 + o.z * 14; o.y += v; o.x -= v * 0.12; cx.strokeStyle = `rgba(170,200,230,${0.12 + 0.35 * o.z})`; cx.lineWidth = 0.6 + o.z; cx.beginPath(); cx.moveTo(o.x, o.y); cx.lineTo(o.x + v * 0.15, o.y - (6 + o.z * 16)); cx.stroke(); if (o.y > H * (0.8 + 0.17 * o.z)) { if (rnd() < 0.1) objs.push({ k: 'R', x: o.x, y: o.y, r: 0, m: 26 }); return false; } return true; }
                 if (o.k === 'R') { o.r += o.m > 50 ? 1.1 : 0.6; cx.strokeStyle = `rgba(200,230,255,${Math.max(0, 0.6 - o.r / o.m)})`; cx.lineWidth = 1.2; cx.beginPath(); cx.ellipse(o.x, o.y, o.r, o.r * 0.3, 0, 0, 7); cx.stroke(); return o.r < o.m; }
                 if (o.k === 'W') { o.x += o.vx; o.y += o.vy; o.vy += o.g; cx.strokeStyle = 'rgba(200,230,245,.55)'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(o.x, o.y); cx.lineTo(o.x - o.vx * 1.5, o.y - o.vy * 1.5); cx.stroke(); if (o.y > by - 4 * u && o.vy > 0) { if (rnd() < 0.2) objs.push({ k: 'R', x: o.x, y: by - 4 * u, r: 0, m: 36 }); return false; } return true; }
@@ -1340,8 +1351,21 @@
                 if (theme === 'forest') { o.x += Math.sin(t * o.s + o.p) * 0.4; o.y += Math.cos(t * o.s * 0.7 + o.p) * 0.3; o.f *= 0.97; const a = 0.3 + 0.3 * Math.sin(t * 2 + o.p) + o.f; add(() => glow(o.x, o.y, 7 + o.f * 24, '220,255,140', Math.min(a, 1))); }
                 return true;
             });
-            const vg = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.8); vg.addColorStop(0, 'transparent'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+            const vg = cx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.8); vg.addColorStop(0, 'transparent'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); if (!vidOk) { cx.fillStyle = vg; cx.fillRect(0, 0, W, H); }
         }
+        // ---- Video backgrounds: drop files in /videos/; without them the animated scenes are used ----
+        const vid = document.getElementById('vid'), vsh = document.getElementById('vshade');
+        const VID = { storm: 'thunderstorm', fountain: 'fountain', forest: 'forest', fire: 'campfire', space: 'space', ocean: 'ocean' };
+        let vidOk = false;
+        function useVideo(k) {
+            vidOk = false; vid.pause(); vid.classList.remove('on'); vsh.classList.remove('on');
+            const lite = (navigator.connection && navigator.connection.saveData) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!VID[k] || lite) return;
+            vid.onloadeddata = () => { if (theme !== k) return; vidOk = true; vid.classList.add('on'); vsh.classList.add('on'); if (!paused) vid.play().catch(() => {}); };
+            vid.onerror = () => { vidOk = false; };
+            vid.src = '/videos/' + VID[k] + '.mp4'; vid.load();
+        }
+        document.addEventListener('visibilitychange', () => { if (vidOk) { if (document.hidden) vid.pause(); else if (!paused) vid.play().catch(() => {}); } });
         function setTheme(k, save = true) {
             theme = k; try { if (save) localStorage.setItem('theme', k); } catch (e) {}
             sc.dataset.theme = document.body.dataset.theme = k; cancelAnimationFrame(raf); cv.style.display = k === 'meadow' ? 'none' : 'block';
@@ -1349,6 +1373,7 @@
             document.querySelectorAll('#themes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === k)));
             if (rain) { stopNoise(0.6); setTimeout(startNoise, 700); }
             if (k === 'meadow') applyTranslations(); else syncTools();
+            useVideo(k);
         }
         [['meadow', '#b4a7d6'], ['storm', '#8fa8c8'], ['fountain', '#7fc8d8'], ['forest', '#8fc9a0'], ['fire', '#f0a050'], ['space', '#a99be8'], ['ocean', '#58b8d8']].forEach(([k, e]) => {
             const b = document.createElement('button');
@@ -1358,7 +1383,7 @@
         });
         setInterval(() => { if (theme !== 'meadow' && !paused && !document.hidden) ev(); }, 3000);
         addEventListener('resize', () => { if (theme !== 'meadow') { size(); initObjs(); } });
-        let savedTheme = 'meadow'; try { savedTheme = localStorage.getItem('theme') || 'meadow'; } catch (e) {}
+        const pageTheme = document.documentElement.dataset.pagetheme; let savedTheme = pageTheme || 'meadow'; if (!pageTheme) try { savedTheme = localStorage.getItem('theme') || 'meadow'; } catch (e) {}
         if (BG[savedTheme]) setTheme(savedTheme, false); else syncTools();
 
         document.getElementById('vol').addEventListener('input', e => { level = e.target.value / 100; if (rain) gain.gain.setTargetAtTime(level, ac.currentTime, 0.1); });
